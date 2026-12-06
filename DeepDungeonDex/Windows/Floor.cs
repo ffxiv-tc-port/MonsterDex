@@ -27,8 +27,10 @@ public class Floor : Window, IDisposable
     private int _floorKeyFor = -1;
     private string _floorKey = "";
 
-    public Floor(StorageHandler storage, CommandHandler command, IFramework framework, ICondition condition, IClientState state, IPluginLog log, AddonAgent addon) : base("MonsterDex FloorGuide", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar)
+    public Floor(StorageHandler storage, CommandHandler command, IFramework framework, ICondition condition, IClientState state, IPluginLog log, AddonAgent addon) : base("MonsterDex FloorGuide", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoFocusOnAppearing)
     {
+        // 進新樓層時自動出現：不搶焦點、不攔 ESC（理由同目標資訊視窗）。
+        RespectCloseHotkey = false;
         _storage = storage;
         _framework = framework;
         _condition = condition;

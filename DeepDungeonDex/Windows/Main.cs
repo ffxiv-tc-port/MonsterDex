@@ -52,8 +52,10 @@ public partial class Main : Window, IDisposable
     private const string _githubIssuePath = "https://github.com/ffxiv-tc-port/MonsterDex/issues/new?template=fix_node.yaml";
     private string IssueUrl => $"{_githubIssuePath}&mob_id={_currentNpcNameId}%20-%20{_currentNpcName}&content_type={_addon.ContentType:G}&version={Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}";
 
-    public Main(StorageHandler storage, CommandHandler command, ITargetManager target, IFramework framework, IClientState state, ICondition condition, ITextureProvider textureProvider, IPluginLog log, AddonAgent addon, WeatherManager weatehrManager) : base("MonsterDex MobView", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar)
+    public Main(StorageHandler storage, CommandHandler command, ITargetManager target, IFramework framework, IClientState state, ICondition condition, ITextureProvider textureProvider, IPluginLog log, AddonAgent addon, WeatherManager weatehrManager) : base("MonsterDex MobView", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoFocusOnAppearing)
     {
+        // 選怪時自動出現：不搶焦點、不攔 ESC，否則 Dalamud 會擋掉遊戲的關窗與系統選單（ESC 關掉下一幀也會被重開）。
+        RespectCloseHotkey = false;
         _condition = condition;
         _target = target;
         _storage = storage;
