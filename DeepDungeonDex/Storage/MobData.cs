@@ -93,26 +93,52 @@ public record Mob
 
     public void ProcessDescription(float width)
     {
+        ProcessedDescription = Wrap(Description!, width, static s => ImGui.CalcTextSize(s).X);
+    }
+
+    /// <summary>
+    /// 把備註接成不超過 <paramref name="width"/> 的行：先依半形空白分出的詞接；單一個詞本身就放不下時
+    /// （沒有空白的中文整句）改成逐字斷，不拆代理字對。放得下的詞照舊整個搬，英文的結果和逐詞斷行相同。
+    /// </summary>
+    public static string[] Wrap(string[][] description, float width, Func<string, float> measure)
+    {
         var strList = new List<string>();
-        foreach (var t1 in Description!)
+        foreach (var t1 in description)
         {
             var s = "";
             foreach (var t in t1)
             {
-                if (ImGui.CalcTextSize(s + t + " ").X < width)
+                if (measure(s + t + " ") < width)
                 {
                     s += t + " ";
+                    continue;
                 }
-                else
+                if (s.Length > 0)
+                    strList.Add(s[..^1]);
+                if (measure(t + " ") < width)
                 {
-                    strList.Add(s.Length > 0 ? s[..^1] : "");
                     s = t + " ";
+                    continue;
                 }
+                var chunk = "";
+                for (var i = 0; i < t.Length; i++)
+                {
+                    var len = char.IsHighSurrogate(t[i]) && i + 1 < t.Length && char.IsLowSurrogate(t[i + 1]) ? 2 : 1;
+                    var c = t.Substring(i, len);
+                    i += len - 1;
+                    if (chunk.Length > 0 && measure(chunk + c) >= width)
+                    {
+                        strList.Add(chunk);
+                        chunk = "";
+                    }
+                    chunk += c;
+                }
+                s = chunk + " ";
             }
             if (s.Length > 0)
                 strList.Add(s[..^1]);
         }
-        ProcessedDescription = strList.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+        return strList.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
     }
 
     public override string ToString() => $"""
