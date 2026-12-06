@@ -27,41 +27,39 @@ internal class Debug : Window, IDisposable
     {
         using var _ = Font.Font.RegularFont.Push();
 
-        var config = _storage.GetInstance<Configuration>()!;
-        if (!config.LoadAll)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0, 0, 1));
-            ImGui.TextUnformatted("未啟用全字型載入，部分字符將無法顯示。");
-            ImGui.PopStyleColor();
-        }
-
         if (_requests.IsRequesting)
         {
             ImGui.TextUnformatted("正在從 Github 請求資料……");
         }
 
+        // 背景下載可能同時寫入：列舉的是鎖內複製的一份。
+        var snapshot = _storage.Snapshot();
+
         ImGui.TextUnformatted("語言清單：");
-        ImGui.BeginTable("##LanguageKeyList", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
-        ImGui.TableSetupColumn("名稱");
-        ImGui.TableSetupColumn("數值");
-        ImGui.TableHeadersRow();
-        foreach (var (key, value) in _storage.GetInstances<LocaleKeys>().SelectMany(t => t.LocaleDictionary))
+        if (ImGui.BeginTable("##LanguageKeyList", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
         {
-            ImGui.TableNextRow();
-            ImGui.TableSetColumnIndex(0);
-            ImGui.TextUnformatted(key);
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(value);
+            ImGui.TableSetupColumn("名稱");
+            ImGui.TableSetupColumn("數值");
+            ImGui.TableHeadersRow();
+            foreach (var (key, value) in snapshot.Select(t => t.Value).OfType<LocaleKeys>().SelectMany(t => t.LocaleDictionary))
+            {
+                ImGui.TableNextRow();
+                ImGui.TableSetColumnIndex(0);
+                ImGui.TextUnformatted(key);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(value);
+            }
+            ImGui.EndTable();
         }
-        ImGui.EndTable();
 
         ImGui.TextUnformatted("資料：");
-        ImGui.BeginTable("##StorageList", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit);
+        if (!ImGui.BeginTable("##StorageList", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
+            return;
         ImGui.TableSetupColumn("名稱");
         ImGui.TableSetupColumn("類型");
         ImGui.TableSetupColumn("數值");
         ImGui.TableHeadersRow();
-        foreach (var (key, value) in _storage.Storage.OrderBy(t => t.Value.GetType().Name.GetHashCode()))
+        foreach (var (key, value) in snapshot.OrderBy(t => t.Value.GetType().Name.GetHashCode()))
         {
             ImGui.TableNextRow();
             ImGui.TableSetColumnIndex(0);

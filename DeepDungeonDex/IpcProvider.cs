@@ -92,8 +92,7 @@ public class IpcProvider : IDisposable
         }
         catch (Exception e)
         {
-            // StorageHandler.Storage 是普通 Dictionary，載入執行緒可能正在寫入 ⇒ 列舉時可能擲例外。
-            // 這是受管理例外（攔得到），對呼叫端一律退化成「沒有資料」而不是把例外丟過去。
+            // 不該發生（儲存區已加鎖）；萬一擲例外，對呼叫端一律退化成「沒有資料」而不是把例外丟過去。
             _log.Error(e, $"[MonsterDex] IPC {GetMobVulnerabilitiesName} 查詢 nameId={nameId} 失敗");
             return -1;
         }

@@ -27,6 +27,21 @@ public class LocaleKeys : ILoad<LocaleKeys>
         return this;
     }
 
+    /// <summary>設定檔存的是第幾個語言；越界（壞設定檔或資料分支少了語言）退回第一個。沒有任何語言回 null。</summary>
+    public string? CodeAt(int index)
+    {
+        string? first = null;
+        var i = 0;
+        foreach (var key in LocaleDictionary.Keys)
+        {
+            if (i == index)
+                return key;
+            first ??= key;
+            i++;
+        }
+        return first;
+    }
+
     public void Dispose()
     {
         LocaleDictionary.Clear();
@@ -76,17 +91,5 @@ public static class LocaleExtensions
         }
         value = null!;
         return false;
-    }
-
-    public static IEnumerable<KeyValuePair<string, string>> GetLocaleList(this IEnumerable<Locale> locales, string key)
-    {
-        foreach (var locale in locales)
-        {
-            foreach (var (s, value) in locale.TranslationDictionary)
-            {
-                if(s == key)
-                    yield return new KeyValuePair<string, string>(s, value);
-            }
-        }
     }
 }

@@ -28,10 +28,8 @@ public class Configuration
     // 失敗會擲例外、原檔維持上一次的內容；呼叫端負責接住（呼叫點在 Draw 內）。
     public void Save(string path)
     {
-        if (PrevLocale != Locale && !LoadAll)
-        {
-            PrevLocale = Locale;
-        }
+        // LoadAll 只剩檔案格式的位元（沒有介面能改），不能再擋住語言更新。
+        PrevLocale = Locale;
         OnChange?.Invoke(this);
         var stream = new MemoryStream();
         BinaryWriter writer = new(stream);

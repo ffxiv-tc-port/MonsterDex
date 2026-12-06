@@ -1,5 +1,4 @@
 using System.IO;
-using Newtonsoft.Json.Serialization;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
@@ -11,10 +10,14 @@ public class StorageHandler : IDisposable
     private readonly string _path;
     private static IPluginLog _log = null!;
     private static Font.Font _font = null!;
-    public static IDeserializer Deserializer = new DeserializerBuilder().WithTypeConverter(new YamlStringEnumConverter()).Build();
+    // 資料分支先加欄位、插件後發版時，舊版本照樣解析得過（未知欄位略過，不讓整檔失敗）。
+    public static IDeserializer Deserializer = new DeserializerBuilder().WithTypeConverter(new YamlStringEnumConverter()).IgnoreUnmatchedProperties().Build();
 
+    // 背景下載寫、主執行緒讀：一律在 lock (Storage) 內存取。刻意不換成 ConcurrentDictionary：
+    // 「第一份符合的」取法依賴插入順序，它不保證。
     internal readonly Dictionary<string, object> Storage = new();
 
+    // 在呼叫 AddStorage 的執行緒上同步觸發（多半是背景下載）：處理器只設旗標，實際工作留給框架執行緒。
     public event Action<StorageEventArgs>? StorageChanged;
 
     public StorageHandler(IDalamudPluginInterface pluginInterface, IChatGui chat, IPluginLog log, Font.Font font)
@@ -27,7 +30,8 @@ public class StorageHandler : IDisposable
 
     public void AddStorage(string path, object storage)
     {
-        Storage[path] = storage;
+        lock (Storage)
+            Storage[path] = storage;
         StorageChanged?.Invoke(new StorageEventArgs(storage.GetType()));
     }
 
@@ -125,74 +129,105 @@ public class StorageHandler : IDisposable
 
     public T? GetInstance<T>() where T : class
     {
-        var list = Storage.Values.ToList();
-        return list.FirstOrDefault(x => x is T) as T ?? null;
+        lock (Storage)
+        {
+            foreach (var value in Storage.Values)
+            {
+                if (value is T t)
+                    return t;
+            }
+        }
+        return null;
     }
 
     public T? GetInstance<T>(string path) where T : class
     {
-        var list = Storage.ToList();
-        var set = list.Where(t => t.Key.Contains(path)).Select(t => t.Value).ToList();
-        return set.FirstOrDefault(x => x is T) as T ?? null;
+        lock (Storage)
+        {
+            foreach (var (key, value) in Storage)
+            {
+                if (key.Contains(path) && value is T t)
+                    return t;
+            }
+        }
+        return null;
     }
 
     public T[] GetInstances<T>() where T : class
     {
-        var list = Storage.Values.ToList();
-        return list.Where(t => t is T).Cast<T>().ToArray();
-    }
-
-    public object[] GetAllExceptInstances<T>() where T : class
-    {
-        var list = Storage.Values.ToList();
-        return list.Where(t => t is not T).ToArray();
+        lock (Storage)
+            return Storage.Values.OfType<T>().ToArray();
     }
 
     public T[] GetInstances<T>(string path) where T : class
     {
-        var list = Storage.ToList();
-        return list.Where(t => t.Key.Contains(path)).Select(t => t.Value).Cast<T>().ToArray();
+        lock (Storage)
+            return Storage.Where(t => t.Key.Contains(path)).Select(t => t.Value).Cast<T>().ToArray();
     }
 
     public object? GetInstance(string path)
     {
-        return Storage.GetValueOrDefault(path);
+        lock (Storage)
+            return Storage.GetValueOrDefault(path);
+    }
+
+    /// <summary>給要列舉整個儲存區的呼叫端（資料檢視視窗）：鎖內複製一份，列舉時不怕背景下載同時寫入。</summary>
+    public KeyValuePair<string, object>[] Snapshot()
+    {
+        lock (Storage)
+            return Storage.ToArray();
+    }
+
+    /// <summary>
+    /// 目前語言的代碼：設定的 <see cref="Configuration.Locale"/> 是 locales.json 的第幾個；越界退回第一個。
+    /// locales.json 還沒載入回 null。
+    /// </summary>
+    public string? CurrentLanguageCode()
+    {
+        var keys = GetInstance<LocaleKeys>();
+        var config = GetInstance<Configuration>();
+        return keys == null ? null : keys.CodeAt(config?.Locale ?? 0);
+    }
+
+    /// <summary>
+    /// 同一個語言檔的查找順序：目前語言那一份在前、英文在後（缺鍵退英文）；缺的檔跳過。
+    /// 結果會配置新陣列，呼叫端只在語言或語言儲存變了才重組。
+    /// </summary>
+    public Locale[] GetLocaleChain(string file)
+    {
+        var code = CurrentLanguageCode();
+        var chain = new List<Locale>(2);
+        lock (Storage)
+        {
+            if (code != null && Storage.GetValueOrDefault($"{code}/{file}") is Locale current)
+                chain.Add(current);
+            if (code != "en" && Storage.GetValueOrDefault($"en/{file}") is Locale en)
+                chain.Add(en);
+        }
+        return chain.ToArray();
     }
 
     public string GetFilePath(Type type)
     {
-        var list = Storage.ToList();
-        var filePath = list.FirstOrDefault(t => t.Value.GetType() == type).Key;
+        string? filePath;
+        lock (Storage)
+            filePath = Storage.FirstOrDefault(t => t.Value.GetType() == type).Key;
         return Path.Combine(_path, filePath);
     }
 
     public void Dispose()
     {
-        foreach (var (_, obj) in Storage)
+        lock (Storage)
         {
-            if (obj is IDisposable disposable)
-                disposable.Dispose();
+            foreach (var (_, obj) in Storage)
+            {
+                if (obj is IDisposable disposable)
+                    disposable.Dispose();
+            }
+            Storage.Clear();
         }
-        Storage.Clear();
         Deserializer = null!;
         _log = null!;
-    }
-}
-
-internal class NameContractResolver : DefaultContractResolver
-{
-    protected override IList<JsonProperty> CreateProperties(Type type, MemberSerialization memberSerialization)
-    {
-        //Generate names with properties
-        var list = base.CreateProperties(type, memberSerialization);
-
-        //Override JsonProperty names with the default .NET property names
-        foreach (var prop in list)
-        {
-            prop.PropertyName = prop.UnderlyingName;
-        }
-
-        return list;
     }
 }
 

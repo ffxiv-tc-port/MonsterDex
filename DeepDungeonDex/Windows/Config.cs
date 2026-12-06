@@ -12,11 +12,8 @@ public class Config : Window, IDisposable
     private readonly IPluginLog _log;
     private float _opacity;
     private bool _clickthrough;
-    private bool _hideRed;
-    private bool _hideJob;
     private bool _debug;
     private int _loc;
-    private bool _loadAll;
     private bool _hideFloor;
     private ContentType _contentTypes = ContentType.DeepDungeon | ContentType.Eureka | ContentType.IslandSanctuary | ContentType.Diadem | ContentType.Bozja | ContentType.None;
     private ContentType[] _allContentTypes = Array.Empty<ContentType>();
@@ -40,11 +37,8 @@ public class Config : Window, IDisposable
         };
         BgAlpha = _opacity = _config.Opacity;
         _clickthrough = _config.ClickThrough;
-        _hideRed = _config.HideRed;
-        _hideJob = _config.HideJob;
         _debug = _config.Debug;
         _loc = _config.Locale;
-        _loadAll = _config.LoadAll;
         _hideFloor = _config.HideFloor;
         _pluginInterface.UiBuilder.OpenConfigUi += Open;
         command.AddCommand(new[] { "config", "cfg" }, Open, "Opens the config window.");
@@ -172,10 +166,5 @@ public class Config : Window, IDisposable
             ImGui.PopTextWrapPos();
             ImGui.EndTooltip();
         };
-        ImGui.SameLine();
-        ImGui.PushStyleColor(ImGuiCol.Button, 0xFF5E5BFF);
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, 0xFF5E5BAA);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, 0xFF5E5BDD);
-        ImGui.PopStyleColor(3);
     }
 }

@@ -39,7 +39,10 @@ public partial class Main : Window, IDisposable
     private StorageHandler _storage;
     private Configuration _config;
     private WeatherManager _weatherManager;
+    // 標籤的查找順序（目前語言的 main.yml、再英文）；只在主執行緒、語言或語言儲存變了才重組。
     private Locale[] _locale = Array.Empty<Locale>();
+    private volatile bool _localeDirty = true;
+    private int _localeFor = -1;
     private uint _targetId;
     private bool _debug;
     private IDalamudTextureWrap? _unknown;
@@ -87,12 +90,20 @@ public partial class Main : Window, IDisposable
         _config.OnChange += ConfigChanged;
     }
 
+    // 在背景下載的執行緒上被叫：只設旗標，重組留給主執行緒的 EnsureLocale。
     private void Storage_StorageChanged(StorageEventArgs e)
     {
-        if (e.StorageType == typeof(Locale))
-        {
-            _locale = _storage.GetInstances<Locale>();
-        }
+        if (e.StorageType == typeof(Locale) || e.StorageType == typeof(LocaleKeys))
+            _localeDirty = true;
+    }
+
+    private void EnsureLocale()
+    {
+        if (!_localeDirty && _localeFor == _config.Locale)
+            return;
+        _localeDirty = false;
+        _localeFor = _config.Locale;
+        _locale = _storage.GetLocaleChain("main.yml");
     }
 
     public void ConfigChanged(Configuration config)
@@ -114,6 +125,7 @@ public partial class Main : Window, IDisposable
     {
         _config.OnChange -= ConfigChanged;
         _framework.Update -= GetData;
+        _storage.StorageChanged -= Storage_StorageChanged;
         _storage.GetInstance<Configuration>()!.OnChange -= ConfigChanged;
         _unknown?.Dispose();
         _locale = null!;
@@ -169,6 +181,7 @@ public partial class Main : Window, IDisposable
 
     private unsafe void GetData(IFramework framework)
     {
+        EnsureLocale();
         if (_debug)
         {
             return;
@@ -235,8 +248,14 @@ public partial class Main : Window, IDisposable
         _currentNpcNameId = npc->NameId;
         _currentNpcName = _nameCsText;
         _currentNpcSubKind = npc->Character.GameObject.SubKind;
-        var forayInfo = npc->GetForayInfo();
-        _currentNpcForayElement = forayInfo != null ? (uint)forayInfo->Element : null;
+        // 虛擬函式呼叫的結果只給除錯列用：沒開除錯就不呼叫。
+        if (_config.Debug)
+        {
+            var forayInfo = npc->GetForayInfo();
+            _currentNpcForayElement = forayInfo != null ? (uint)forayInfo->Element : null;
+        }
+        else
+            _currentNpcForayElement = null;
         _hasCurrentNpc = true;
     }
 
@@ -305,6 +324,7 @@ public partial class Main : Window, IDisposable
 
     public override void Draw()
     {
+        EnsureLocale();
         using var _ = Font.Font.RegularFont.Push();
         switch (GetMobView())
         {
@@ -372,10 +392,12 @@ public partial class Main : Window, IDisposable
         var cursor = ImGui.GetCursorPos();
         var color = GetColor(weakness, check);
         ImGui.Image(_textureProvider.GetFromGameIcon(iconId + 200000).GetWrapOrEmpty().Handle, size, _uv0, _uv1, color);
-        if (weakness.HasUnknownFlag(check))
+        // 問號圖示是非同步載入的：還沒好或載入失敗就只畫底圖（顏色已經是未知的灰）。
+        var unknown = _unknown;
+        if (unknown != null && weakness.HasUnknownFlag(check))
         {
             ImGui.SetCursorPos(cursor);
-            ImGui.Image(_unknown!.Handle, size, _uv0, _uv1, color);
+            ImGui.Image(unknown.Handle, size, _uv0, _uv1, color);
         }
     }
 

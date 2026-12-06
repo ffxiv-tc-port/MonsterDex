@@ -5,6 +5,8 @@ namespace DeepDungeonDex;
 
 public partial class Requests
 {
+    private int _localeClampLogged;
+
     public void ChangeLanguage()
     {
         if (Handler.GetInstance<LocaleKeys>() is not { } locales ||
@@ -12,7 +14,11 @@ public partial class Requests
             return;
 
         var loc = Handler.GetInstance<Configuration>()!.Locale;
-        var name = locales.LocaleDictionary.Keys.ToArray()[loc];
+        var name = locales.CodeAt(loc);
+        if (name == null)
+            return;
+        if ((uint)loc >= (uint)locales.LocaleDictionary.Count && Interlocked.Exchange(ref _localeClampLogged, 1) == 0)
+            _log.Information($"MonsterDex language index {loc} is outside locales.json ({locales.LocaleDictionary.Count} languages), using {name}");
         _log.Verbose($"Changed language to {name} processing MobData descriptions");
         foreach (var (_, files) in list)
         {
@@ -56,12 +62,13 @@ public partial class Requests
         try
         {
             _log.Verbose("Getting file list");
-            var list = await GetLocalization("locales.json");
-            return string.IsNullOrWhiteSpace(list) ? null : new LocaleKeys { LocaleDictionary = JsonConvert.DeserializeObject<Dictionary<string, string>>(list)! };
+            return await Fetch("Localization/locales.json",
+                content => JsonConvert.DeserializeObject<Dictionary<string, string>>(content) is { } dict ? new LocaleKeys { LocaleDictionary = dict } : null);
         }
-        catch
+        catch (Exception e)
         {
             _stop.ThrowIfCancellationRequested();
+            _log.Error(e, "MonsterDex failed to load locales.json");
             return null;
         }
     }
@@ -82,37 +89,50 @@ public partial class Requests
 
     private async Task RefreshLangCore(bool continuous)
     {
-    StartRequest:
-        RequestingLang = true;
+        do
+        {
+            RequestingLang = true;
+            try
+            {
+                await RefreshLangOnce();
+            }
+            catch (Exception e) when (!_stop.IsCancellationRequested)
+            {
+                // 這一輪中途擲例外也不能讓語言迴圈停掉（停了之後每次資料更新都會讓備註消失）。
+                _log.Error(e, "MonsterDex language refresh round failed");
+            }
+            RequestingLang = false;
+            if (!continuous)
+                return;
+            _log.Verbose($"Refreshing file list in {CacheTime:g}");
+            await Task.Delay(CacheTime, _stop);
+        } while (!_stop.IsCancellationRequested);
+    }
+
+    private async Task RefreshLangOnce()
+    {
         var fileList = await GetLangFileList();
         if (fileList == null)
-            goto RefreshEnd;
+            return;
 
         Handler.AddStorage("locales.json", fileList);
 
         _log.Verbose("Getting file list");
         if (Handler.GetInstance("index.json") is not Dictionary<string, string[]> list)
-            goto RefreshEnd;
+            return;
 
-        // 台服艦隊：把使用者當前選的語言排到最前，讓切語言後最快拿到該語言的 main.yml。
-        // 否則它排在字典後段時，前面每個語言的所有子檔＋data-tc 缺檔的 404 會拖到數分鐘後才輪到，
-        // 期間 Config/主視窗只能顯示英文（配合 Config.cs 的 null 回退防護，不再 NRE）。
-        var _cfg = Handler.GetInstance<Configuration>();
-        var _orderedLangs = fileList.LocaleDictionary.Keys.ToList();
-        if (_cfg != null && _cfg.PrevLocale >= 0 && _cfg.PrevLocale < _orderedLangs.Count)
+        // 使用者目前的語言排最前：切語言後最快拿到該語言的檔，其他語言只是備用。
+        var cfg = Handler.GetInstance<Configuration>();
+        var orderedLangs = fileList.LocaleDictionary.Keys.ToList();
+        if (cfg != null && cfg.PrevLocale >= 0 && cfg.PrevLocale < orderedLangs.Count)
         {
-            var _cur = _orderedLangs[_cfg.PrevLocale];
-            _orderedLangs.Remove(_cur);
-            _orderedLangs.Insert(0, _cur);
+            var cur = orderedLangs[cfg.PrevLocale];
+            orderedLangs.Remove(cur);
+            orderedLangs.Insert(0, cur);
         }
-        foreach (var name in _orderedLangs)
+        foreach (var name in orderedLangs)
         {
-            var main = $"{name}/main.yml";
-            _log.Verbose("Loading main language file");
-            var localization = await GetLocalization(main);
-            if (string.IsNullOrWhiteSpace(localization))
-                continue;
-            Handler.AddStorage(main, new Locale { TranslationDictionary = StorageHandler.Deserializer.Deserialize<Dictionary<string, string>>(localization) });
+            await LoadLocaleFile($"{name}/main.yml");
             foreach (var (fileType, files) in list)
             {
                 if (fileType == "Territories") continue;
@@ -121,44 +141,36 @@ public partial class Requests
                 {
                     if (file == "Job.yml")
                         continue;
-                    var content = "";
-                    try
-                    {
-                        var path = $"{name}/{file}";
-                        _log.Verbose($"Loading {path}");
-                        content = await GetLocalization(path);
-                        if (string.IsNullOrWhiteSpace(content))
-                        {
-                            _log.Verbose($"No content for {path}");
-                            continue;
-                        }
-                        _log.Verbose("Deserializing");
-                        Handler.AddStorage(path, new Locale { TranslationDictionary = StorageHandler.Deserializer.Deserialize<Dictionary<string, string>>(content) });
-                    }
-                    catch (Exception e)
-                    {
-                        _stop.ThrowIfCancellationRequested();
-                        _log.Error(e, "");
-                        _log.Debug($"Message: {content}");
-                    }
+                    await LoadLocaleFile($"{name}/{file}");
                 }
             }
         }
-        ChangeLanguage();
 
-    RefreshEnd:
-        RequestingLang = false;
-        if (continuous)
+        try
         {
-            _log.Verbose($"Refreshing file list in {CacheTime:g}");
-            await Task.Delay(CacheTime, _stop);
-            if (!_stop.IsCancellationRequested)
-                goto StartRequest;
+            ChangeLanguage();
+        }
+        catch (Exception e)
+        {
+            _log.Error(e, "MonsterDex failed to apply language after language refresh");
         }
     }
 
-    public Task<string?> GetLocalization(string path)
+    // 一個語言檔壞掉只影響它自己：例外在這裡接住，不中斷其他檔與其他語言。
+    private async Task LoadLocaleFile(string path)
     {
-        return Get("Localization/" + path);
+        try
+        {
+            _log.Verbose($"Loading {path}");
+            var locale = await Fetch("Localization/" + path,
+                content => StorageHandler.Deserializer.Deserialize<Dictionary<string, string>>(content) is { } dict ? new Locale { TranslationDictionary = dict } : null);
+            if (locale != null)
+                Handler.AddStorage(path, locale);
+        }
+        catch (Exception e)
+        {
+            _stop.ThrowIfCancellationRequested();
+            _log.Error(e, $"MonsterDex failed processing language file: {path}");
+        }
     }
 }
