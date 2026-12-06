@@ -381,7 +381,7 @@
   Aggro: Proximity
   Weakness:
     - Undead
-4475-grey bomb:
+4578-grey bomb:
   InstanceContentType: DeepDungeon
   Threat: Caution
   Aggro: Proximity

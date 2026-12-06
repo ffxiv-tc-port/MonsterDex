@@ -362,16 +362,6 @@
     - Heavy
     - Slow
     - Sleep
-12161-Orthos deepeye:
-  InstanceContentType: DeepDungeon
-  Threat: Easy
-  Aggro: Sight
-  Weakness:
-    - Stun
-    - Heavy
-    - Slow
-    - Bind
-    - Sleep
 12215-Orthos gourmand:
   InstanceContentType: DeepDungeon
   Threat: Caution
