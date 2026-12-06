@@ -38,6 +38,7 @@ public class StorageHandler : IDisposable
     private Configuration LoadConfig()
     {
         var configPath = Path.Combine(_path, "config.json");
+        var isNewInstall = !File.Exists(configPath) && !File.Exists(Path.Combine(_path, "config.dat"));
         _log.Verbose("Loading config from {0}", configPath);
     otherFile:
         try
@@ -123,7 +124,7 @@ public class StorageHandler : IDisposable
             if (File.Exists(configPath))
                 ConfigFileSafety.BackupUnreadable(configPath, $"讀取失敗（{e.GetType().Name}: {e.Message}），這次全部設定使用預設值", s => _log.Information("{Message}", s));
             _log.Verbose("Failed to deserialize config, creating new config");
-            return new Configuration();
+            return new Configuration { IsNewInstall = isNewInstall };
         }
     }
 

@@ -5,6 +5,8 @@ namespace DeepDungeonDex;
 
 public partial class Requests
 {
+    // 沒有設定檔的新安裝預設用這個語言；依代碼找 locales.json 的索引，不寫死第幾個。
+    private const string NewInstallLanguage = "zh-TW";
     private int _localeClampLogged;
 
     public void ChangeLanguage()
@@ -116,6 +118,7 @@ public partial class Requests
             return;
 
         Handler.AddStorage("locales.json", fileList);
+        ApplyNewInstallLanguage(fileList);
 
         _log.Verbose("Getting file list");
         if (Handler.GetInstance("index.json") is not Dictionary<string, string[]> list)
@@ -172,5 +175,19 @@ public partial class Requests
             _stop.ThrowIfCancellationRequested();
             _log.Error(e, $"MonsterDex failed processing language file: {path}");
         }
+    }
+
+    private void ApplyNewInstallLanguage(LocaleKeys keys)
+    {
+        var config = Handler.GetInstance<Configuration>();
+        if (config is not { IsNewInstall: true })
+            return;
+        config.IsNewInstall = false;
+        var index = keys.IndexOf(NewInstallLanguage);
+        if (index < 0)
+            return;
+        config.Locale = index;
+        config.PrevLocale = index;
+        _log.Information($"MonsterDex has no config file yet, defaulting language to {NewInstallLanguage} (index {index})");
     }
 }

@@ -118,6 +118,8 @@ public class Config : Window, IDisposable
         }
 
         var locales = _localeKeys.LocaleDictionary.Values.ToArray();
+        // 新安裝的預設語言在語言清單載入後才決定：每幀從設定同步，選單才不會停在建構當下的值。
+        _loc = _config.Locale;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Locale").X);
         if (ImGui.Combo("語言", ref _loc, locales, locales.Length))
         {

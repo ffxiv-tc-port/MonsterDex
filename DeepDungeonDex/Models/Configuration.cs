@@ -20,6 +20,8 @@ public class Configuration
     public ContentType EnabledContentTypes { get; set; } = ContentType.DeepDungeon;
 
     [JsonIgnore] public int PrevLocale;
+    // 這一場開始時沒有任何設定檔：locales.json 載入後把語言預設成繁體中文（不寫回檔案，按儲存才寫）。
+    [JsonIgnore] public bool IsNewInstall { get; set; }
     [JsonIgnore] public float RemoveScaling => 1 / ImGui.GetIO().FontGlobalScale;
     [JsonIgnore] public float WindowSizeScaled => Math.Max(FontSize / 16f, 1f) * RemoveScaling;
     [JsonIgnore] public Action<Configuration>? OnChange { get; set; }

@@ -42,6 +42,18 @@ public class LocaleKeys : ILoad<LocaleKeys>
         return first;
     }
 
+    public int IndexOf(string code)
+    {
+        var i = 0;
+        foreach (var key in LocaleDictionary.Keys)
+        {
+            if (key == code)
+                return i;
+            i++;
+        }
+        return -1;
+    }
+
     public void Dispose()
     {
         LocaleDictionary.Clear();
