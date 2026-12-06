@@ -6,40 +6,56 @@ namespace DeepDungeonDex;
 
 public partial class Requests
 {
+    // 資料迴圈與語言迴圈可能同時退內嵌；ZipArchive 不是執行緒安全的，開檔與讀取都在這把鎖內。
+    private readonly object _fileLock = new();
     private ZipArchive? _fileStream;
+    // 條目名一律換成「/」再比：打包程式用建置機 OS 的分隔字元（Windows 是「\」）。
+    private Dictionary<string, ZipArchiveEntry>? _fileEntries;
 
-    public async Task<string?> GetFromFile(string path)
+    public Task<string?> GetFromFile(string path)
     {
-        if (_fileStream == null)
-            GetDat("DeepDungeonDex.data.dat");
-
         try
         {
-            path = path.Replace("/", "\\");
-            var entry = _fileStream!.Entries.FirstOrDefault(e => e.FullName == path);
-            if (entry == null)
-                return null;
-            await using var stream = entry.Open();
-            using var reader = new StreamReader(stream);
-            return await reader.ReadToEndAsync();
+            lock (_fileLock)
+            {
+                if (_fileEntries == null)
+                    GetDat("DeepDungeonDex.data.dat");
+                if (!_fileEntries!.TryGetValue(path.Replace('\\', '/'), out var entry))
+                    return Task.FromResult<string?>(null);
+                using var stream = entry.Open();
+                using var reader = new StreamReader(stream);
+                return Task.FromResult<string?>(reader.ReadToEnd());
+            }
         }
         catch (Exception e)
         {
             _log.Error(e, $"Error while trying to read: {path}");
-            return null;
+            return Task.FromResult<string?>(null);
         }
-    }
-
-    public async Task<Dictionary<string, string[]>?> GetFileListFromFile()
-    {
-        var content = await GetFromFile("index.json");
-        return content == null ? null : JsonConvert.DeserializeObject<Dictionary<string, string[]>>(content);
     }
 
     public void GetDat(string path)
     {
-        var compStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(path)!;
-        var stream = new ZipArchive(compStream, ZipArchiveMode.Read);
-        _fileStream = stream;
+        lock (_fileLock)
+        {
+            var compStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(path)!;
+            var archive = new ZipArchive(compStream, ZipArchiveMode.Read);
+            var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+            foreach (var entry in archive.Entries)
+                entries.TryAdd(entry.FullName.Replace('\\', '/'), entry);
+            _fileStream?.Dispose();
+            _fileStream = archive;
+            _fileEntries = entries;
+        }
+    }
+
+    private void DisposeBundle()
+    {
+        lock (_fileLock)
+        {
+            _fileStream?.Dispose();
+            _fileStream = null;
+            _fileEntries = null;
+        }
     }
 }
