@@ -163,7 +163,7 @@ public class Config : Window, IDisposable
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
-            ImGui.PushTextWrapPos(400f);
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 35f);
             ImGui.TextWrapped(_locale.GetLocale("Thanks"));
             ImGui.PopTextWrapPos();
             ImGui.EndTooltip();
