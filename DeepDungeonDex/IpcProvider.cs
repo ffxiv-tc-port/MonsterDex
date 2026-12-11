@@ -17,10 +17,15 @@ namespace DeepDungeonDex;
 /// <para>
 /// bit5 以上目前未定義，消費端不要對它們做任何假設（保留給未來擴充「已確認／未確認」兩態）。
 /// </para>
+/// <para>
+/// <c>MonsterDex.GetMobThreat</c>：<c>Func&lt;uint,int&gt;</c>，參數同上（BNpcName row id）；
+/// 回 <c>1</c>＝容易 <c>2</c>＝注意 <c>3</c>＝危險 <c>4</c>＝極度危險，<c>-1</c>＝沒有資料或資料沒寫威脅程度。
+/// </para>
 /// </remarks>
 public class IpcProvider : IDisposable
 {
     public const string GetMobVulnerabilitiesName = "MonsterDex.GetMobVulnerabilities";
+    public const string GetMobThreatName = "MonsterDex.GetMobThreat";
 
     // 🔴 這組位元的順序**刻意**與內部的 Storage.Weakness 不同
     //（Weakness 是 Stun / Heavy / Slow / Sleep / Bind ＝ 0x01 / 0x02 / 0x04 / 0x08 / 0x10）。
@@ -34,7 +39,9 @@ public class IpcProvider : IDisposable
     private StorageHandler _storage;
     private IPluginLog _log;
     private ICallGateProvider<uint, int>? _getMobVulnerabilities;
+    private ICallGateProvider<uint, int>? _getMobThreat;
     private bool _loggedFirstCall;
+    private bool _loggedFirstThreatCall;
     private bool _disposed;
 
     public IpcProvider(IDalamudPluginInterface pluginInterface, StorageHandler storage, IPluginLog log)
@@ -43,8 +50,48 @@ public class IpcProvider : IDisposable
         _log = log;
         _getMobVulnerabilities = pluginInterface.GetIpcProvider<uint, int>(GetMobVulnerabilitiesName);
         _getMobVulnerabilities.RegisterFunc(GetMobVulnerabilities);
+        _getMobThreat = pluginInterface.GetIpcProvider<uint, int>(GetMobThreatName);
+        _getMobThreat.RegisterFunc(GetMobThreat);
         // 要使用者回報的診斷。
-        _log.Information($"[MonsterDex] 已註冊 IPC：{GetMobVulnerabilitiesName}");
+        _log.Information($"[MonsterDex] 已註冊 IPC：{GetMobVulnerabilitiesName}、{GetMobThreatName}");
+    }
+
+    /// <summary>
+    /// 查一隻怪的威脅程度（1～4，見類別註解）；不知道一律回 -1，消費端不可把 -1 當成「安全」以外的任何判斷依據。
+    /// </summary>
+    public int GetMobThreat(uint nameId)
+    {
+        try
+        {
+            var data = _storage.GetInstances<MobData>();
+
+            if (!_loggedFirstThreatCall)
+            {
+                _loggedFirstThreatCall = true;
+                _log.Information($"[MonsterDex] IPC {GetMobThreatName} 首次被呼叫（nameId={nameId}）：目前載入 {data.Length} 份 MobData。");
+            }
+
+            if (data.Length == 0)
+                return -1;
+
+            var mob = data.GetData(nameId);
+            if (mob == null)
+                return -1;
+
+            return mob.Threat switch
+            {
+                Threat.Easy => 1,
+                Threat.Caution => 2,
+                Threat.Dangerous => 3,
+                Threat.Vicious => 4,
+                _ => -1,
+            };
+        }
+        catch (Exception e)
+        {
+            _log.Error(e, $"[MonsterDex] IPC {GetMobThreatName} 查詢 nameId={nameId} 失敗");
+            return -1;
+        }
     }
 
     /// <summary>
@@ -114,7 +161,17 @@ public class IpcProvider : IDisposable
             _log?.Error(e, $"[MonsterDex] 取消註冊 IPC {GetMobVulnerabilitiesName} 失敗");
         }
 
+        try
+        {
+            _getMobThreat?.UnregisterFunc();
+        }
+        catch (Exception e)
+        {
+            _log?.Error(e, $"[MonsterDex] 取消註冊 IPC {GetMobThreatName} 失敗");
+        }
+
         _getMobVulnerabilities = null;
+        _getMobThreat = null;
         _storage = null!;
         _log = null!;
     }
