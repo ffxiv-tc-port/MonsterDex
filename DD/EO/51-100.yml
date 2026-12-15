@@ -18,7 +18,7 @@
 12180-Orthos ice sprite:
   InstanceContentType: DeepDungeon
   Threat: Caution
-  Aggro: Sight
+  Aggro: Proximity
   Weakness:
     - Slow
 12183-Orthos ymir:
@@ -129,6 +129,12 @@
   InstanceContentType: DeepDungeon
   Threat: Easy
   Aggro: Sight
+  Weakness:
+    - Stun
+    - HeavyUnknown
+    - SlowUnknown
+    - BindUnknown
+    - SleepUnknown
 12191-Orthos matamata:
   InstanceContentType: DeepDungeon
   Threat: Easy
@@ -145,10 +151,22 @@
   InstanceContentType: DeepDungeon
   Threat: Easy
   Aggro: Sight
+  Weakness:
+    - Stun
+    - HeavyUnknown
+    - SlowUnknown
+    - BindUnknown
+    - SleepUnknown
 12185-Orthos drake:
   InstanceContentType: DeepDungeon
   Threat: Caution
   Aggro: Sight
+  Weakness:
+    - Stun
+    - HeavyUnknown
+    - SlowUnknown
+    - BindUnknown
+    - SleepUnknown
 12194-Orthos gowrow:
   InstanceContentType: DeepDungeon
   Threat: Dangerous
@@ -344,16 +362,6 @@
     - Heavy
     - Slow
     - Sleep
-12161-Orthos deepeye:
-  InstanceContentType: DeepDungeon
-  Threat: Easy
-  Aggro: Sight
-  Weakness:
-    - Stun
-    - Heavy
-    - Slow
-    - Bind
-    - Sleep
 12215-Orthos gourmand:
   InstanceContentType: DeepDungeon
   Threat: Caution
@@ -506,10 +514,7 @@
   Threat: Caution
   Aggro: Sight
   Weakness:
-    - Stun
-    - Heavy
     - Slow
-    - Bind
 12235-Orthos Durga:
   InstanceContentType: DeepDungeon
   Threat: Caution

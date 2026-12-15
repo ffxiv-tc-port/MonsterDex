@@ -356,9 +356,9 @@
   Threat: Easy
   Aggro: Proximity
   Weakness:
-    - SleepUnknown
+    - Sleep
     - Slow
-    - HeavyUnknown
+    - Heavy
     - Bind
 5343-palace wamoura:
   InstanceContentType: DeepDungeon
@@ -381,7 +381,7 @@
   Aggro: Proximity
   Weakness:
     - Undead
-4475-grey bomb:
+4578-grey bomb:
   InstanceContentType: DeepDungeon
   Threat: Caution
   Aggro: Proximity
