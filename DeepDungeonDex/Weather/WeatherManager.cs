@@ -83,16 +83,6 @@ public class WeatherManager : IDisposable
 
     public uint[] GetWeatherIdsFromZone(uint zoneId) => GetWeatherRates(zoneId).Select(t => t.id).ToArray();
 
-    public uint GetCurrentWeather(uint zoneId)
-    {
-        var serverTime = Framework.GetServerTime() * 1000;
-        var dateTime = (Time)serverTime;
-        dateTime.SyncToWeather();
-        var target = CalculateTarget(dateTime);
-        var weather = GetWeatherRates(zoneId).FirstOrDefault(t => t.rate > target);
-        return weather.id;
-    }
-
     public (uint id, Time time) GetNextOccurrence(uint weatherId, uint zoneId)
     {
         var serverTime = Framework.GetServerTime() * 1000;

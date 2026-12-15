@@ -9,26 +9,25 @@ public class Config : Window, IDisposable
     private IDalamudPluginInterface _pluginInterface;
     private IServiceProvider _provider;
     private Font.Font _font;
+    private readonly IPluginLog _log;
     private float _opacity;
     private bool _clickthrough;
-    private bool _hideRed;
-    private bool _hideJob;
     private bool _debug;
     private int _loc;
-    private bool _loadAll;
     private bool _hideFloor;
     private ContentType _contentTypes = ContentType.DeepDungeon | ContentType.Eureka | ContentType.IslandSanctuary | ContentType.Diadem | ContentType.Bozja | ContentType.None;
     private ContentType[] _allContentTypes = Array.Empty<ContentType>();
     private ContentType[] AllContentTypes => _allContentTypes.Any() ? _allContentTypes : _allContentTypes = Enum.GetValues(typeof(ContentType)).Cast<ContentType>().ToArray();
 
 
-    public Config(IDalamudPluginInterface pluginInterface, StorageHandler handler, CommandHandler command, Requests requests, IServiceProvider provider, Font.Font font) : base("MonsterDex Config", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
+    public Config(IDalamudPluginInterface pluginInterface, StorageHandler handler, CommandHandler command, Requests requests, IServiceProvider provider, Font.Font font, IPluginLog log) : base("MonsterDex Config", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse)
     {
         _handler = handler;
         _requests = requests;
         _provider = provider;
         _pluginInterface = pluginInterface;
         _font = font;
+        _log = log;
         var _config = _handler.GetInstance<Configuration>()!;
         _config.OnChange += OnChange;
         SizeConstraints = new WindowSizeConstraints
@@ -38,11 +37,8 @@ public class Config : Window, IDisposable
         };
         BgAlpha = _opacity = _config.Opacity;
         _clickthrough = _config.ClickThrough;
-        _hideRed = _config.HideRed;
-        _hideJob = _config.HideJob;
         _debug = _config.Debug;
         _loc = _config.Locale;
-        _loadAll = _config.LoadAll;
         _hideFloor = _config.HideFloor;
         _pluginInterface.UiBuilder.OpenConfigUi += Open;
         command.AddCommand(new[] { "config", "cfg" }, Open, "Opens the config window.");
@@ -76,9 +72,21 @@ public class Config : Window, IDisposable
     public override void Draw()
     {
         var _config = _handler.GetInstance<Configuration>()!;
-        var _localeKeys = _handler.GetInstance<LocaleKeys>()!;
-        var lang = _localeKeys.LocaleDictionary.Keys.ToArray()[_config.PrevLocale];
-        var _locale = (Locale)_handler.GetInstance($"{lang}/main.yml")!;
+        var _localeKeys = _handler.GetInstance<LocaleKeys>();
+        // 台服艦隊：語言資料是背景串行載入（RefreshLang 逐語言逐檔抓 raw.githubusercontent），
+        // 使用者切到某語言時該語言的 main.yml 可能還沒進 handler（強轉 null 會每幀 NRE）。
+        // 沒備好就顯示載入中並跳過本幀；缺當前語言時回退 en，再不行用空 Locale（GetLocale 缺鍵回退成 key）。
+        if (_localeKeys == null || _localeKeys.LocaleDictionary.Count == 0)
+        {
+            ImGui.TextUnformatted("Loading language data / 語言資料載入中…");
+            return;
+        }
+        var _langKeys = _localeKeys.LocaleDictionary.Keys.ToArray();
+        var _langIdx = _config.PrevLocale >= 0 && _config.PrevLocale < _langKeys.Length ? _config.PrevLocale : 0;
+        var lang = _langKeys[_langIdx];
+        var _locale = _handler.GetInstance($"{lang}/main.yml") as Locale
+                   ?? _handler.GetInstance("en/main.yml") as Locale
+                   ?? new Locale();
         using var _ = Font.Font.RegularFont.Push();
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Opacity").X);
         if (ImGui.SliderFloat(_locale.GetLocale("Opacity"), ref _opacity, 0.0f, 1.0f))
@@ -110,6 +118,8 @@ public class Config : Window, IDisposable
         }
 
         var locales = _localeKeys.LocaleDictionary.Values.ToArray();
+        // 新安裝的預設語言在語言清單載入後才決定：每幀從設定同步，選單才不會停在建構當下的值。
+        _loc = _config.Locale;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Locale").X);
         if (ImGui.Combo("語言", ref _loc, locales, locales.Length))
         {
@@ -138,22 +148,25 @@ public class Config : Window, IDisposable
         if (ImGui.Button(_locale.GetLocale("Save")))
         {
             IsOpen = false;
-            _config.Save(_handler.GetFilePath(_config.GetType()));
+            var configPath = _handler.GetFilePath(_config.GetType());
+            try
+            {
+                _config.Save(configPath);
+            }
+            catch (Exception e)
+            {
+                _log.Warning("[設定] 寫入 {File} 失敗（{Type}: {Error}），原檔維持上一次的內容。", System.IO.Path.GetFileName(configPath), e.GetType().Name, e.Message);
+            }
             _font.RegisterNewBuild(_config.FontSize);
         }
         ImGui.SameLine();
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
-            ImGui.PushTextWrapPos(400f);
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * 35f);
             ImGui.TextWrapped(_locale.GetLocale("Thanks"));
             ImGui.PopTextWrapPos();
             ImGui.EndTooltip();
         };
-        ImGui.SameLine();
-        ImGui.PushStyleColor(ImGuiCol.Button, 0xFF5E5BFF);
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, 0xFF5E5BAA);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, 0xFF5E5BDD);
-        ImGui.PopStyleColor(3);
     }
 }

@@ -127,16 +127,4 @@ public class Time : IComparable<Time>, IEquatable<Time>
         var eorzeaSecond = (int)Math.Floor(eorzeaTime - eorzeaHour * 60d * 60d - eorzeaMinute * 60d);
         return new TimeSpan(eorzeaHour, eorzeaMinute, eorzeaSecond);
     }
-
-    public bool IsEorzeaDay()
-    {
-        var eorzeaTime = GetEorzeanTime();
-        return eorzeaTime.Hours >= 8;
-    }
-
-    public bool IsEorzeaNight()
-    {
-        var eorzeaTime = GetEorzeanTime();
-        return eorzeaTime.Hours is >= 0 and < 8 or >= 16;
-    }
 }

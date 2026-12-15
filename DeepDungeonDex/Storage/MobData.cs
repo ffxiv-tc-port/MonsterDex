@@ -17,6 +17,8 @@ public class MobData : ILoad<MobData>
             var id = uint.Parse(key[..splitInd]);
             var name = key[(splitInd + 1)..];
             value.Name = name;
+            // Id 標了 [YamlIgnore]，不在這裡補上就永遠是 0，Main.SetTarget「同一隻就不重查」的提早返回對已知怪永遠不成立。
+            value.Id = id;
             MobDictionary.Add(id, value);
         }
         return this;
@@ -59,7 +61,27 @@ public record Mob
     [YamlIgnore]
     public float LastProcessedWidth { get; set; }
 
-    public Weakness Weakness { get; set; }
+    private Weakness _weakness;
+
+    public Weakness Weakness
+    {
+        get => _weakness;
+        set
+        {
+            _weakness = value;
+            HasWeakness = true;
+        }
+    }
+
+    /// <summary>資料有寫 Weakness 欄位才為 true：YAML 缺這個欄位時不會呼叫上面的 setter。
+    /// 沒寫與寫明全部不吃都會讀成 0，只能靠它區分。</summary>
+    [YamlIgnore]
+    public bool HasWeakness { get; private set; }
+
+    /// <summary>非頭目的資料沒寫弱點＝不知道；頭目沒寫照舊當成全部不吃。
+    /// IPC 回 -1 與主視窗畫成未知都讀這一條，不要各寫一份條件。</summary>
+    [YamlIgnore]
+    public bool IsWeaknessUnknown => !HasWeakness && Aggro != Aggro.Boss;
     public Aggro Aggro { get; set; }
     public Threat Threat { get; set; }
     public ContentType InstanceContentType { get; set; }
@@ -71,26 +93,52 @@ public record Mob
 
     public void ProcessDescription(float width)
     {
+        ProcessedDescription = Wrap(Description!, width, static s => ImGui.CalcTextSize(s).X);
+    }
+
+    /// <summary>
+    /// 把備註接成不超過 <paramref name="width"/> 的行：先依半形空白分出的詞接；單一個詞本身就放不下時
+    /// （沒有空白的中文整句）改成逐字斷，不拆代理字對。放得下的詞照舊整個搬，英文的結果和逐詞斷行相同。
+    /// </summary>
+    public static string[] Wrap(string[][] description, float width, Func<string, float> measure)
+    {
         var strList = new List<string>();
-        foreach (var t1 in Description!)
+        foreach (var t1 in description)
         {
             var s = "";
             foreach (var t in t1)
             {
-                if (ImGui.CalcTextSize(s + t + " ").X < width)
+                if (measure(s + t + " ") < width)
                 {
                     s += t + " ";
+                    continue;
                 }
-                else
+                if (s.Length > 0)
+                    strList.Add(s[..^1]);
+                if (measure(t + " ") < width)
                 {
-                    strList.Add(s.Length > 0 ? s[..^1] : "");
                     s = t + " ";
+                    continue;
                 }
+                var chunk = "";
+                for (var i = 0; i < t.Length; i++)
+                {
+                    var len = char.IsHighSurrogate(t[i]) && i + 1 < t.Length && char.IsLowSurrogate(t[i + 1]) ? 2 : 1;
+                    var c = t.Substring(i, len);
+                    i += len - 1;
+                    if (chunk.Length > 0 && measure(chunk + c) >= width)
+                    {
+                        strList.Add(chunk);
+                        chunk = "";
+                    }
+                    chunk += c;
+                }
+                s = chunk + " ";
             }
             if (s.Length > 0)
                 strList.Add(s[..^1]);
         }
-        ProcessedDescription = strList.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+        return strList.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
     }
 
     public override string ToString() => $"""
