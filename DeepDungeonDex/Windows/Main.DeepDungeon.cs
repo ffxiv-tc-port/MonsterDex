@@ -19,10 +19,10 @@ public partial class Main
             ImGui.NewLine();
             ImGui.TextUnformatted(NotesLabel(_locale.GetLocale("Notes")));
             var size = ImGui.GetWindowContentRegionMax();
-            var desc = _currentMob.ProcessedDescription;
             var wrapChanged = WrapInputsChanged(size.X);
-            if (desc.Length == 0 || (wrapChanged && Math.Abs(size.X - _currentMob.LastProcessedWidth) > float.Epsilon))
+            if (_currentMob.ProcessedDescription.Length == 0 || (wrapChanged && Math.Abs(size.X - _currentMob.LastProcessedWidth) > float.Epsilon))
                 _currentMob.ProcessDescription(size.X);
+            var desc = _currentMob.ProcessedDescription;
             foreach (var s in desc)
             {
                 // TODO: change this to handle SeString to handle direct lookups of values
