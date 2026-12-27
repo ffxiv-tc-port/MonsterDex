@@ -311,7 +311,7 @@
 7297-heavenly koja:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Sound
+  Aggro: Proximity
   Weakness:
     - Heavy
     - Sleep

@@ -135,7 +135,7 @@
 7343-heavenly jellyfish:
   InstanceContentType: DeepDungeon
   Threat: Caution
-  Aggro: Proximity
+  Aggro: Sight
   Weakness:
     - Stun
     - Heavy

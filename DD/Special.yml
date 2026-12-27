@@ -43,7 +43,7 @@
 5283-mortifying magnate:
   InstanceContentType: DeepDungeon
   Threat: Caution
-  Aggro: Sight
+  Aggro: Proximity
 5284-corrupted centurion:
   InstanceContentType: DeepDungeon
   Threat: Caution

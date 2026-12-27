@@ -512,7 +512,7 @@
 12234-Servomechanical Orthotaur:
   InstanceContentType: DeepDungeon
   Threat: Caution
-  Aggro: Sight
+  Aggro: Proximity
   Weakness:
     - Slow
 12235-Orthos Durga:

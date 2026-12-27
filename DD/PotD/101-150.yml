@@ -22,7 +22,7 @@
 5362-deep palace gaelicat:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Sight
+  Aggro: Sound
   Weakness:
     - Stun
     - Slow
@@ -422,7 +422,7 @@
 5411-deep palace follower:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Sight
+  Aggro: Proximity
   Weakness:
     - Undead
 5410-Ah Puch:
@@ -500,7 +500,7 @@
 5420-onyx dragon:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Sight
+  Aggro: Proximity
   Weakness:
     - Slow
     - Undead

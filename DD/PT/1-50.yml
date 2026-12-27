@@ -97,7 +97,7 @@
 14110-Traverse Shrub:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Proximity
+  Aggro: Sight
   Weakness:
     - Heavy
     - Slow
@@ -116,7 +116,7 @@
 14112-Traverse Rosebear:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Sight
+  Aggro: Sound
   Weakness:
     - Heavy
     - Slow
@@ -467,7 +467,7 @@
 14146-Forgiven Mockery:
   InstanceContentType: DeepDungeon
   Threat: Easy
-  Aggro: Proximity
+  Aggro: Sight
   Weakness:
     - Stun
     - Heavy
